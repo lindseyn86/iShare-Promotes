@@ -54,26 +54,29 @@ export default class ListViewPromotes extends React.Component<IListViewPromotesP
   }
 
   public clearFilters():void {
-    this.setState({
-      activefilters: [],
-      filtereditems: this.state.items
-    })
+    const activefilters: IListViewPromotesState['activefilters'] = [];
 
-    const checkboxes: NodeListOf<HTMLInputElement> = document.querySelectorAll('input[data-dropdown="btn-dropdown-checkbox-element"]');
-    const checkboxArray: HTMLInputElement[] = Array.from(checkboxes)
-    checkboxArray.map((checkbox: { checked: boolean; }) => { checkbox.checked = false; });
+    this.setState({
+      activefilters,
+      filtereditems: this.state.items,
+      filterBy: this.buildFilterOptions(this.state.items, activefilters, this.state.filterBy),
+      currentPage: 1
+    })
   }
 
+  // Close filter menu on mobile
   public closeFilters():void {
     const myElement = document.getElementById('filterMenu');
     myElement?.classList.remove(styles.active);
   }
 
+  // Open filter menu on mobile
   public openFilters():void {
     const myElement = document.getElementById('filterMenu');
     myElement?.classList.add(styles.active);
   }
 
+  // Open individual filter menus
   private _handleClick(field: string, isActive: boolean):void {
     const updatedArray = this.state.filterBy.map(item => 
       item.field === field ? { ...item, isActive: isActive === true ? false : true } : { ...item, isActive: false }
@@ -114,91 +117,40 @@ export default class ListViewPromotes extends React.Component<IListViewPromotesP
     })
   }
 
+  // Handle filter checkbox change
   private _onChange(field:string, option: string) {  
+    const existingFilter = this.state.activefilters.find(activeFilter => activeFilter.field === field);
+    const options = existingFilter ? existingFilter.options : [];
+    const updatedOptions = options.includes(option)
+      ? options.filter(selectedOption => selectedOption !== option)
+      : [...options, option];
+    const activefilters = updatedOptions.length
+      ? [
+          ...this.state.activefilters.filter(activeFilter => activeFilter.field !== field),
+          { field, options: updatedOptions }
+        ]
+      : this.state.activefilters.filter(activeFilter => activeFilter.field !== field);
 
-    // first check if field exists at all
-    const array = this.state.activefilters
-    const indexoffield = array.findIndex((item) => item.field === field)
+    const filtereditems = this.filterArray(this.state.items, activefilters);
+    filtereditems.sort((a, b) => {
+      const aValue = a[this.state.sortBy];
+      const bValue = b[this.state.sortBy];
 
-    // if indexoffield = -1 this means it doesn't exist so we just add the field object and add the option
-    if(indexoffield === -1) {
-      const obj = [...this.state.activefilters, {
-          field: field,
-          options: [option]
-        }
-      ]
-
-      // Apply the filter function
-      const filteredArray = this.filterArray(this.state.items, obj);
-
-      filteredArray.sort((a, b) => {
-        const aValue = a[this.state.sortBy];
-        const bValue = b[this.state.sortBy];
-  
-        if (aValue < bValue) {
-          return this.state.sortOrder === 'asc' ? -1 : 1;
-        } else if (aValue > bValue) {
-          return this.state.sortOrder === 'asc' ? 1 : -1;
-        } else {
-          return 0;
-        }
-      });
-
-      this.setState({
-        activefilters: obj,
-        filtereditems: filteredArray,
-        currentPage: 1 // Reset to first page after filtering
-      })
-    }
-    // else it exists so now we have to check to see if the option exists
-    else {
-      const optionarray = array[indexoffield].options
-      let result:string[] = []
-
-      // iterate through array and add/subtract option
-      if (optionarray.includes(option)) {
-        // Item exists, remove it
-        result = optionarray.filter(e => e !== option)
+      if (aValue < bValue) {
+        return this.state.sortOrder === 'asc' ? -1 : 1;
+      } else if (aValue > bValue) {
+        return this.state.sortOrder === 'asc' ? 1 : -1;
       } else {
-        // Item doesn't exist, add it
-        result = optionarray.concat(option);
+        return 0;
       }
+    });
 
-      let finalfilter
-
-      // if result is empty remove it from state items.filter(item => item.id !== id)
-      if(!result.length) {
-        finalfilter = this.state.activefilters.filter(item => item.field !== field)
-      }
-      // else if array contains option - remove it - else add it
-      else{
-        array[indexoffield].options = result
-
-        finalfilter = array
-      }
-
-      // Apply the filter function
-      const filteredArray = this.filterArray(this.state.items, finalfilter);
-
-      filteredArray.sort((a, b) => {
-        const aValue = a[this.state.sortBy];
-        const bValue = b[this.state.sortBy];
-  
-        if (aValue < bValue) {
-          return this.state.sortOrder === 'asc' ? -1 : 1;
-        } else if (aValue > bValue) {
-          return this.state.sortOrder === 'asc' ? 1 : -1;
-        } else {
-          return 0;
-        }
-      });
-
-      this.setState({
-        activefilters: finalfilter,
-        filtereditems: filteredArray,
-        currentPage: 1 // Reset to first page after filtering
-      })
-    }
+    this.setState({
+      activefilters,
+      filtereditems,
+      filterBy: this.buildFilterOptions(this.state.items, activefilters, this.state.filterBy),
+      currentPage: 1
+    });
   }
 
   private filterArray(array1: any[], array2: any[]):IListItem[] {
@@ -314,11 +266,11 @@ export default class ListViewPromotes extends React.Component<IListViewPromotesP
                   </button>
                   <div className={styles.dropdown}>
                     <div className={styles.dropdownscroll}>
-                      {item.options.sort().map((option, index) => {
+                      {[...item.options].sort().map((option, index) => {
                         return (
                           <div key={index} className={styles.dropdownOption}>
                             <label>
-                              <input type='checkbox' name={item.field} value={option} onChange={() => this._onChange(item.field, option)} data-dropdown="btn-dropdown-checkbox-element" />
+                              <input type='checkbox' name={item.field} value={option} checked={this.state.activefilters.some(activeFilter => activeFilter.field === item.field && activeFilter.options.includes(option))} onChange={() => this._onChange(item.field, option)} data-dropdown="btn-dropdown-checkbox-element" />
                               {option}
                             </label>
                           </div>
@@ -414,26 +366,36 @@ export default class ListViewPromotes extends React.Component<IListViewPromotesP
   }
 
   public setFilters(items:IListItem[]):void {
-    const {
-      filterFields
-    } = this.props;
+    this.setState({
+      filterBy: this.buildFilterOptions(items, this.state.activefilters, this.state.filterBy)
+    });
+  }
 
-    filterFields && filterFields.map((item, index) =>
-      {
-        const filteroptions = items.map(a => a[item.split('+')[0]]).filter((value, index, self) => self.indexOf(value) === index)
-        const obj = [...this.state.filterBy, {
-            field: item.split('+')[0],
-            isActive: false,
-            displayname: item.split('+')[1],
-            options: filteroptions
-          }
-        ]
+  private buildFilterOptions(
+    items: IListItem[],
+    activefilters: IListViewPromotesState['activefilters'],
+    currentFilterBy: IListViewPromotesState['filterBy']
+  ): IListViewPromotesState['filterBy'] {
+    return (this.props.filterFields || []).map(filterField => {
+      const [field, displayname] = filterField.split('+');
+      const matchingItems = this.filterArray(
+        items,
+        activefilters.filter(activeFilter => activeFilter.field !== field)
+      );
+      const selectedOptions = activefilters.find(activeFilter => activeFilter.field === field)?.options || [];
+      const options = Array.from(new Set([
+        ...matchingItems.map(item => item[field]),
+        ...selectedOptions
+      ]));
+      const currentFilter = currentFilterBy.find(filter => filter.field === field);
 
-        this.setState({
-          filterBy: obj
-        });
-      }
-    )
+      return {
+        field,
+        displayname,
+        options,
+        isActive: currentFilter ? currentFilter.isActive : false
+      };
+    });
   }
 
   public getItems(): void {
@@ -472,10 +434,6 @@ export default class ListViewPromotes extends React.Component<IListViewPromotesP
     overview && selectedFields.push(overview.split('+')[0]);
     
     SharePointService.getListItems(listId, selectedFields, employeeLastName ? `&$top=5000&$orderby= ${employeeLastName.split('+')[0]} asc` : employeeName ? `&$top=2000&$orderby= ${employeeName.split('+')[0]} asc` : '&$top=2000').then(items => {
-
-      this.setState({
-        filterBy: []
-      })
       this.setFilters(items.value);
 
       this.setState({
